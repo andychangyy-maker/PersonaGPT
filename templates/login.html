@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PersonaGPT - AI数字人格助手</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="login-body">
+    <div class="login-container">
+        <div class="login-header">
+            <i class="fas fa-user-astronaut"></i>
+            <h1>PersonaGPT</h1>
+            <p>AI数字人格助手 - 发现真实的自己</p>
+        </div>
+
+        <div class="login-modes">
+            <div class="mode-selector">
+                <button class="mode-btn active" data-mode="login">
+                    <i class="fas fa-sign-in-alt"></i>
+                    人脸登录
+                </button>
+                <button class="mode-btn" data-mode="register">
+                    <i class="fas fa-user-plus"></i>
+                    新用户注册
+                </button>
+            </div>
+
+            <!-- 登录模式 -->
+            <div class="login-mode active" id="login-mode">
+                <div class="camera-container">
+                    <video id="loginVideo" autoplay muted playsinline></video>
+                    <canvas id="loginCanvas" style="display: none;"></canvas>
+
+                    <div class="camera-overlay">
+                        <div class="face-frame">
+                            <div class="corner top-left"></div>
+                            <div class="corner top-right"></div>
+                            <div class="corner bottom-left"></div>
+                            <div class="corner bottom-right"></div>
+                        </div>
+
+                        <div class="scan-line"></div>
+
+                        <div class="instructions">
+                            <p><i class="fas fa-info-circle"></i> 请将面部对准摄像头</p>
+                            <p>系统将自动识别您的身份</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="action-buttons">
+                    <button id="startLogin" class="btn btn-primary">
+                        <i class="fas fa-camera"></i>
+                        开始人脸识别
+                    </button>
+                </div>
+            </div>
+
+            <!-- 注册模式 -->
+            <div class="login-mode" id="register-mode">
+                <div class="register-form">
+                    <input type="text" id="userName" placeholder="请输入您的姓名" class="form-input">
+
+                    <div class="camera-container">
+                        <video id="registerVideo" autoplay muted playsinline></video>
+                        <canvas id="registerCanvas" style="display: none;"></canvas>
+
+                        <div class="camera-overlay">
+                            <div class="face-frame register">
+                                <div class="corner top-left"></div>
+                                <div class="corner top-right"></div>
+                                <div class="corner bottom-left"></div>
+                                <div class="corner bottom-right"></div>
+                            </div>
+
+                            <div class="instructions">
+                                <p><i class="fas fa-user-plus"></i> 注册新用户</p>
+                                <p>请保持面部清晰可见</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button id="capturePhoto" class="btn btn-secondary">
+                            <i class="fas fa-camera-retro"></i>
+                            拍摄照片
+                        </button>
+                        <button id="registerUser" class="btn btn-primary" disabled>
+                            <i class="fas fa-check"></i>
+                            完成注册
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 状态显示区域 -->
+        <div class="status-area">
+            <div id="statusMessage" class="status-message"></div>
+            <div id="loadingSpinner" class="loading-spinner" style="display: none;">
+                <i class="fas fa-spinner fa-spin"></i>
+                <span>AI正在分析...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI助手对话气泡 -->
+    <div class="ai-assistant" id="aiAssistant">
+        <div class="assistant-avatar">
+            <i class="fas fa-robot"></i>
+        </div>
+        <div class="assistant-message">
+            <p>👋 您好！我是PersonaGPT AI助手</p>
+            <p>准备好开始您的数字人格之旅了吗？</p>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.0/socket.io.js"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

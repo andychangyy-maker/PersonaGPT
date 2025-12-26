@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的人格档案 - PersonaGPT</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+</head>
+<body class="dashboard-body">
+    <nav class="dashboard-nav">
+        <div class="nav-brand">
+            <i class="fas fa-user-astronaut"></i>
+            <span>PersonaGPT</span>
+        </div>
+
+        <div class="nav-menu">
+            <a href="/dashboard" class="nav-item">
+                <i class="fas fa-home"></i>
+                <span>仪表盘</span>
+            </a>
+            <a href="/dashboard#analysis" class="nav-item">
+                <i class="fas fa-brain"></i>
+                <span>实时分析</span>
+            </a>
+            <a href="/dashboard#chat" class="nav-item">
+                <i class="fas fa-comments"></i>
+                <span>AI对话</span>
+            </a>
+            <a href="/profile" class="nav-item active">
+                <i class="fas fa-dna"></i>
+                <span>人格档案</span>
+            </a>
+        </div>
+
+        <div class="user-info">
+            <div class="user-avatar">
+                <i class="fas fa-user"></i>
+            </div>
+            <div class="user-details">
+                <span class="user-name">{{ profile.name or '用户' }}</span>
+                <span class="user-status">已分析</span>
+            </div>
+            <button class="btn btn-logout" onclick="logout()">
+                <i class="fas fa-sign-out-alt"></i>
+            </button>
+        </div>
+    </nav>
+
+    <main class="dashboard-main">
+        <div class="profile-container">
+            <!-- 档案头部 -->
+            <div class="profile-hero">
+                <div class="hero-background"></div>
+                <div class="hero-content">
+                    <div class="profile-avatar-large">
+                        <i class="fas fa-user"></i>
+                        <div class="avatar-ring"></div>
+                    </div>
+                    <div class="hero-info">
+                        <h1>{{ profile.name or '用户' }} 的人格档案</h1>
+                        <p class="hero-subtitle">基于AI深度分析生成的完整人格画像</p>
+                        <div class="hero-stats">
+                            <div class="hero-stat">
+                                <span class="stat-number">{{ profile.total_interactions or 0 }}</span>
+                                <span class="stat-label">分析次数</span>
+                            </div>
+                            <div class="hero-stat">
+                                <span class="stat-number">{{ profile.compatibility_score or 85 }}%</span>
+                                <span class="stat-label">社交兼容性</span>
+                            </div>
+                            <div class="hero-stat">
+                                <span class="stat-number">{{ profile.accuracy_level or 'A+' }}</span>
+                                <span class="stat-label">分析精度</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 人格类型卡片 -->
+            <div class="personality-type-card">
+                <div class="type-header">
+                    <div class="type-icon-large">
+                        <i class="fas fa-star"></i>
+                    </div>
+                    <div class="type-info">
+                        <h2 id="mainPersonalityType">{{ profile.personality_type or '探索者型人格' }}</h2>
+                        <p class="type-description" id="mainTypeDescription">
+                            {{ profile.type_description or '充满好奇心，喜欢探索新事物，具有创新思维和开放心态' }}
+                        </p>
+                    </div>
+                    <div class="type-badge">
+                        <span class="badge-text">已认证</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主要内容区域 -->
+            <div class="profile-main-content">
+                <!-- 左侧：人格DNA和特征 -->
+                <div class="profile-left">
+                    <!-- 人格DNA -->
+                    <div class="dna-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-dna"></i> 人格DNA序列</h3>
+                            <button class="btn btn-secondary btn-sm" id="refreshDNA">
+                                <i class="fas fa-sync-alt"></i> 重新分析
+                            </button>
+                        </div>
+                        <div class="dna-container" id="dnaVisualization">
+                            <!-- DNA可视化将在这里动态生成 -->
+                            <div class="dna-loading">
+                                <i class="fas fa-dna fa-spin"></i>
+                                <p>正在解析您的人格基因...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 核心特征 -->
+                    <div class="core-traits-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-gem"></i> 核心人格特征</h3>
+                        </div>
+                        <div class="traits-grid">
+                            <div class="trait-card big5">
+                                <div class="trait-icon">
+                                    <i class="fas fa-users"></i>
+                                </div>
+                                <div class="trait-content">
+                                    <h4>外向性</h4>
+                                    <div class="trait-meter">
+                                        <div class="meter-fill" data-trait="extraversion" style="width: {{ profile.big5_traits.extraversion or 65 }}%"></div>
+                                    </div>
+                                    <span class="trait-score">{{ profile.big5_traits.extraversion or 65 }}%</span>
+                                </div>
+                            </div>
+
+                            <div class="trait-card big5">
+                                <div class="trait-icon">
+                                    <i class="fas fa-lightbulb"></i>
+                                </div>
+                                <div class="trait-content">
+                                    <h4>开放性</h4>
+                                    <div class="trait-meter">
+                                        <div class="meter-fill" data-trait="openness" style="width: {{ profile.big5_traits.openness or 78 }}%"></div>
+                                    </div>
+                                    <span class="trait-score">{{ profile.big5_traits.openness or 78 }}%</span>
+                                </div>
+                            </div>
+
+                            <div class="trait-card big5">
+                                <div class="trait-icon">
+                                    <i class="fas fa-check-circle"></i>
+                                </div>
+                                <div class="trait-content">
+                                    <h4>尽责性</h4>
+                                    <div class="trait-meter">
+                                        <div class="meter-fill" data-trait="conscientiousness" style="width: {{ profile.big5_traits.conscientiousness or 72 }}%"></div>
+                                    </div>
+                                    <span class="trait-score">{{ profile.big5_traits.conscientiousness or 72 }}%</span>
+                                </div>
+                            </div>
+
+                            <div class="trait-card big5">
+                                <div class="trait-icon">
+                                    <i class="fas fa-heart"></i>
+                                </div>
+                                <div class="trait-content">
+                                    <h4>宜人性</h4>
+                                    <div class="trait-meter">
+                                        <div class="meter-fill" data-trait="agreeableness" style="width: {{ profile.big5_traits.agreeableness or 68 }}%"></div>
+                                    </div>
+                                    <span class="trait-score">{{ profile.big5_traits.agreeableness or 68 }}%</span>
+                                </div>
+                            </div>
+
+                            <div class="trait-card big5">
+                                <div class="trait-icon">
+                                    <i class="fas fa-balance-scale"></i>
+                                </div>
+                                <div class="trait-content">
+                                    <h4>情绪稳定性</h4>
+                                    <div class="trait-meter">
+                                        <div class="meter-fill" data-trait="neuroticism" style="width: {{ 100 - (profile.big5_traits.neuroticism or 35) }}%"></div>
+                                    </div>
+                                    <span class="trait-score">{{ 100 - (profile.big5_traits.neuroticism or 35) }}%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 情感历史图表 -->
+                    <div class="emotion-history-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-chart-line"></i> 情感变化趋势</h3>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="emotionTrendChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右侧：详细分析和建议 -->
+                <div class="profile-right">
+                    <!-- 个性化分析 -->
+                    <div class="analysis-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-microscope"></i> 深度个性分析</h3>
+                        </div>
+                        <div class="analysis-content">
+                            <div class="analysis-item">
+                                <div class="analysis-icon">
+                                    <i class="fas fa-comments"></i>
+                                </div>
+                                <div class="analysis-text">
+                                    <h4>沟通风格</h4>
+                                    <p>{{ profile.communication_style or '您倾向于直接而友好的沟通方式，善于表达自己的观点，同时也能倾听他人的意见。在群体讨论中表现活跃。' }}</p>
+                                </div>
+                            </div>
+
+                            <div class="analysis-item">
+                                <div class="analysis-icon">
+                                    <i class="fas fa-brain"></i>
+                                </div>
+                                <div class="analysis-text">
+                                    <h4>思维模式</h4>
+                                    <p>{{ profile.thinking_patterns or '您具有创新性思维，喜欢从不同角度思考问题。在解决复杂问题时，能够综合多种信息做出判断。' }}</p>
+                                </div>
+                            </div>
+
+                            <div class="analysis-item">
+                                <div class="analysis-icon">
+                                    <i class="fas fa-heart-pulse"></i>
+                                </div>
+                                <div class="analysis-text">
+                                    <h4>情感智商</h4>
+                                    <p>{{ profile.emotional_intelligence or '您具有较高的情感感知能力，能够理解他人的情绪状态，并做出适当的回应。在人际关系中表现出色。' }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 优势与成长空间 -->
+                    <div class="strengths-growth-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-trophy"></i> 优势与成长空间</h3>
+                        </div>
+                        <div class="strengths-growth-grid">
+                            <div class="strengths-card">
+                                <h4><i class="fas fa-star"></i> 核心优势</h4>
+                                <ul id="strengthsList">
+                                    {% if profile.strengths %}
+                                        {% for strength in profile.strengths %}
+                                            <li><i class="fas fa-check"></i> {{ strength }}</li>
+                                        {% endfor %}
+                                    {% else %}
+                                        <li><i class="fas fa-check"></i> 创新思维能力强</li>
+                                        <li><i class="fas fa-check"></i> 适应能力优秀</li>
+                                        <li><i class="fas fa-check"></i> 团队协作意识</li>
+                                    {% endif %}
+                                </ul>
+                            </div>
+
+                            <div class="growth-card">
+                                <h4><i class="fas fa-seedling"></i> 成长空间</h4>
+                                <ul id="growthAreasList">
+                                    {% if profile.growth_areas %}
+                                        {% for area in profile.growth_areas %}
+                                            <li><i class="fas fa-arrow-up"></i> {{ area }}</li>
+                                        {% endfor %}
+                                    {% else %}
+                                        <li><i class="fas fa-arrow-up"></i> 可以更主动表达想法</li>
+                                        <li><i class="fas fa-arrow-up"></i> 提升时间管理能力</li>
+                                        <li><i class="fas fa-arrow-up"></i> 加强细节关注</li>
+                                    {% endif %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI个性化建议 -->
+                    <div class="recommendations-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-robot"></i> AI个性化建议</h3>
+                            <button class="btn btn-primary btn-sm" id="generateAdvice">
+                                <i class="fas fa-magic"></i> 生成新建议
+                            </button>
+                        </div>
+                        <div class="recommendations-content" id="aiRecommendations">
+                            <div class="recommendation-item">
+                                <div class="rec-category">职业发展</div>
+                                <p>基于您的人格特征，建议考虑创新型或领导型职位，如产品经理、创业者或研发工程师。</p>
+                            </div>
+                            <div class="recommendation-item">
+                                <div class="rec-category">人际关系</div>
+                                <p>您的开放性格适合建立多样化的社交圈，建议参与更多团队活动和交流会。</p>
+                            </div>
+                            <div class="recommendation-item">
+                                <div class="rec-category">学习成长</div>
+                                <p>推荐学习新技术或跨领域知识，您的好奇心将帮助您快速掌握新技能。</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 兼容性分析 -->
+                    <div class="compatibility-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-handshake"></i> 社交兼容性分析</h3>
+                        </div>
+                        <div class="compatibility-content">
+                            <div class="compatibility-score-circle">
+                                <svg width="120" height="120">
+                                    <circle cx="60" cy="60" r="50" fill="none" stroke="#e9ecef" stroke-width="10"/>
+                                    <circle cx="60" cy="60" r="50" fill="none" stroke="#667eea" stroke-width="10"
+                                            stroke-dasharray="314" stroke-dashoffset="78" stroke-linecap="round"/>
+                                </svg>
+                                <div class="score-text">
+                                    <span class="score-number">{{ profile.compatibility_score or 85 }}%</span>
+                                    <span class="score-label">兼容性</span>
+                                </div>
+                            </div>
+                            <div class="compatibility-details">
+                                <div class="compatibility-item">
+                                    <span class="comp-label">团队协作</span>
+                                    <div class="comp-bar">
+                                        <div class="comp-fill" style="width: 88%"></div>
+                                    </div>
+                                    <span class="comp-score">88%</span>
+                                </div>
+                                <div class="compatibility-item">
+                                    <span class="comp-label">领导潜力</span>
+                                    <div class="comp-bar">
+                                        <div class="comp-fill" style="width: 75%"></div>
+                                    </div>
+                                    <span class="comp-score">75%</span>
+                                </div>
+                                <div class="compatibility-item">
+                                    <span class="comp-label">沟通能力</span>
+                                    <div class="comp-bar">
+                                        <div class="comp-fill" style="width: 92%"></div>
+                                    </div>
+                                    <span class="comp-score">92%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.0/socket.io.js"></script>
+    <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+</body>
+</html>

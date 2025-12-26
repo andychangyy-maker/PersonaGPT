@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PersonaGPT Dashboard</title>
+
+    <!-- 预加载关键资源 -->
+    <link rel="preload" href="{{ url_for('static', filename='css/style.css') }}" as="style">
+    <link rel="preload" href="{{ url_for('static', filename='js/dashboard.js') }}" as="script">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <!-- 异步加载非关键资源 -->
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"></noscript>
+
+    <!-- 延迟加载 Chart.js -->
+    <script>
+        // 延迟加载 Chart.js 避免阻塞页面渲染
+        window.addEventListener('DOMContentLoaded', function() {
+            setTimeout(() => {
+                if (!window.Chart) {
+                    const script = document.createElement('script');
+                    script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js';
+                    script.async = true;
+                    script.onload = function() {
+                        console.log('Chart.js 加载完成');
+                        if (window.initializeCharts) {
+                            window.initializeCharts();
+                        }
+                    };
+                    document.head.appendChild(script);
+                }
+            }, 800);
+        });
+    </script>
+
+    <style>
+        /* 加载状态样式 */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            opacity: 1;
+            transition: opacity 0.5s ease;
+        }
+
+        .loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loading-spinner {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* 性能优化：减少不必要的动画 */
+        .dashboard-main {
+            will-change: auto;
+        }
+
+        .dashboard-section {
+            contain: layout style paint;
+        }
+
+        /* 实时分析状态样式 */
+        .status-analyzing {
+            color: #4CAF50 !important;
+            font-weight: bold;
+        }
+
+        .status-error {
+            color: #f44336 !important;
+            font-weight: bold;
+        }
+
+        .status-stopped {
+            color: #666 !important;
+        }
+
+        .insight-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .insight-item:last-child {
+            border-bottom: none;
+        }
+
+        .insight-item i {
+            color: #667eea;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body class="dashboard-body">
+    <!-- 加载状态覆盖层 -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>正在加载仪表盘...</p>
+        </div>
+    </div>
+
+    <nav class="dashboard-nav">
+        <div class="nav-brand">
+            <i class="fas fa-user-astronaut"></i>
+            <span>PersonaGPT</span>
+        </div>
+
+        <div class="nav-menu">
+            <a href="#dashboard" class="nav-item active" data-section="dashboard">
+                <i class="fas fa-home"></i>
+                <span>仪表盘</span>
+            </a>
+            <a href="#analysis" class="nav-item" data-section="analysis">
+                <i class="fas fa-brain"></i>
+                <span>实时分析</span>
+            </a>
+            <a href="#chat" class="nav-item" data-section="chat">
+                <i class="fas fa-comments"></i>
+                <span>AI对话</span>
+            </a>
+            <a href="#profile" class="nav-item" data-section="profile">
+                <i class="fas fa-dna"></i>
+                <span>人格档案</span>
+            </a>
+        </div>
+
+        <div class="user-info">
+            <div class="user-avatar">
+                <i class="fas fa-user"></i>
+            </div>
+            <div class="user-details">
+                <span class="user-name">{{ user_data.name if user_data else '用户' }}</span>
+                <span class="user-status">在线</span>
+            </div>
+            <a href="/logout" class="btn btn-logout" title="退出登录">
+                <i class="fas fa-sign-out-alt"></i>
+            </a>
+        </div>
+    </nav>
+
+    <main class="dashboard-main">
+        <!-- 仪表盘页面 -->
+        <section id="dashboard" class="dashboard-section active">
+            <div class="dashboard-header">
+                <h2>欢迎回来，{{ user_data.name if user_data else '用户' }}！</h2>
+                <p>您的数字人格助手已准备就绪</p>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-calendar-day"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3>{{ user_data.login_count if user_data else 0 }}</h3>
+                        <p>登录次数</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-heart"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 id="emotionCount">0</h3>
+                        <p>情感分析次数</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-comments"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 id="chatCount">0</h3>
+                        <p>AI对话次数</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 id="personalityScore">85%</h3>
+                        <p>人格匹配度</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-grid">
+                <div class="dashboard-widget">
+                    <h3><i class="fas fa-brain"></i> 当前情感状态</h3>
+                    <div class="emotion-display">
+                        <div class="emotion-circle" id="currentEmotion">
+                            <i class="fas fa-smile"></i>
+                            <span>快乐</span>
+                        </div>
+                        <div class="emotion-details">
+                            <div class="emotion-confidence">
+                                <span>置信度: <strong id="emotionConfidence">85%</strong></span>
+                            </div>
+                            <div class="emotion-insight" id="emotionInsight">
+                                表现出积极乐观的特质，社交倾向较强
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-widget">
+                    <h3><i class="fas fa-chart-pie"></i> 情感历史统计</h3>
+                    <div class="chart-container" style="position: relative; height: 300px;">
+                        <canvas id="emotionChart"></canvas>
+                        <div id="chartLoadingIndicator" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none;">
+                            <i class="fas fa-spinner fa-spin"></i>
+                            <span>正在加载统计数据...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 实时分析页面 -->
+        <section id="analysis" class="dashboard-section">
+            <div class="analysis-header">
+                <h2><i class="fas fa-video"></i> 实时人格分析</h2>
+                <p>AI正在实时分析您的表情和情感状态</p>
+            </div>
+
+            <div class="analysis-container">
+                <div class="video-panel">
+                    <video id="analysisVideo" autoplay muted playsinline style="max-width: 100%; height: auto;"></video>
+                    <canvas id="analysisCanvas" style="display: none;"></canvas>
+
+                    <div class="video-controls">
+                        <button id="startAnalysis" class="btn btn-primary">
+                            <i class="fas fa-play"></i>
+                            开始分析
+                        </button>
+                        <button id="stopAnalysis" class="btn btn-secondary" disabled>
+                            <i class="fas fa-stop"></i>
+                            停止分析
+                        </button>
+                        <div class="analysis-status" id="analysisStatus">
+                            <span class="status-stopped">状态：未开始</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="analysis-panel">
+                    <div class="analysis-widget">
+                        <h4><i class="fas fa-heart-pulse"></i> 实时情感</h4>
+                        <div id="realTimeEmotion" class="emotion-meter">
+                            <div class="meter-bar">
+                                <div class="meter-fill" style="width: 0%" id="emotionMeterFill"></div>
+                            </div>
+                            <span class="emotion-label" id="emotionLabel">中性</span>
+                        </div>
+                    </div>
+
+                    <div class="analysis-widget">
+                        <h4><i class="fas fa-dna"></i> 人格特征变化</h4>
+                        <div class="trait-indicators" id="traitIndicators">
+                            <div class="trait-item">
+                                <span>外向性</span>
+                                <div class="trait-bar">
+                                    <div class="trait-fill" style="width: 60%" id="extroversionBar"></div>
+                                </div>
+                                <span id="extroversionValue">60%</span>
+                            </div>
+                            <div class="trait-item">
+                                <span>开放性</span>
+                                <div class="trait-bar">
+                                    <div class="trait-fill" style="width: 75%" id="opennessBar"></div>
+                                </div>
+                                <span id="opennessValue">75%</span>
+                            </div>
+                            <div class="trait-item">
+                                <span>情感稳定性</span>
+                                <div class="trait-bar">
+                                    <div class="trait-fill" style="width: 45%" id="stabilityBar"></div>
+                                </div>
+                                <span id="stabilityValue">45%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="analysis-widget">
+                        <h4><i class="fas fa-lightbulb"></i> AI洞察</h4>
+                        <div id="aiInsights" class="insights-list">
+                            <div class="insight-item">
+                                <i class="fas fa-info-circle"></i>
+                                <span>准备开始分析...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!-- AI对话页面 -->
+        <section id="chat" class="dashboard-section">
+            <div class="chat-container">
+                <div class="chat-header">
+                    <div class="chat-avatar">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <div class="chat-info">
+                        <h3>您的数字分身</h3>
+                        <span class="chat-status" id="chatStatus">在线 - 已学习您的人格特征</span>
+                    </div>
+                    <div class="chat-controls">
+                        <button id="clearChat" class="btn btn-secondary btn-sm" title="清空对话">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="chat-messages" id="chatMessages">
+                    <div class="message ai-message">
+                        <div class="message-avatar">
+                            <i class="fas fa-robot"></i>
+                        </div>
+                        <div class="message-content">
+                            <p>您好！我是根据您的人格特征生成的数字分身。我已经学会了您独特的思维方式和表达习惯。有什么想聊的吗？</p>
+                            <span class="message-time">刚刚</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chat-input-area">
+                    <form id="chatForm" class="input-group">
+                        <input type="text" id="chatInput" placeholder="与您的数字分身对话..." maxlength="500" autocomplete="off">
+                        <button type="submit" id="sendMessage" class="btn btn-primary">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </form>
+
+                    <div class="quick-actions">
+                        <button class="quick-btn" data-message="今天心情怎么样？">
+                            <i class="fas fa-smile"></i>
+                            心情
+                        </button>
+                        <button class="quick-btn" data-message="分析一下我的性格特点">
+                            <i class="fas fa-user-check"></i>
+                            性格
+                        </button>
+                        <button class="quick-btn" data-message="给我一些建议">
+                            <i class="fas fa-lightbulb"></i>
+                            建议
+                        </button>
+                        <button class="quick-btn" data-message="我们聊聊天吧">
+                            <i class="fas fa-comments"></i>
+                            闲聊
+                        </button>
+                    </div>
+
+                    <div class="chat-status-bar" id="chatStatusBar" style="display: none;">
+                        <span>AI正在思考中...</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 人格档案页面 -->
+        <section id="profile" class="dashboard-section">
+            <div class="profile-header">
+                <h2><i class="fas fa-dna"></i> 我的人格档案</h2>
+                <p>基于AI分析生成的完整人格画像</p>
+                <button id="refreshProfile" class="btn btn-primary btn-sm">
+                    <i class="fas fa-refresh"></i>
+                    刷新档案
+                </button>
+            </div>
+
+            <div class="profile-content">
+                <div class="personality-overview">
+                    <div class="personality-type">
+                        <h3>人格类型</h3>
+                        <div class="type-display">
+                            <div class="type-icon">
+                                <i class="fas fa-star"></i>
+                            </div>
+                            <div class="type-info">
+                                <h4 id="personalityType">探索者型人格</h4>
+                                <p id="personalityDescription">充满好奇心，喜欢探索新事物，具有创新思维</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="personality-dna">
+                        <h3>人格DNA</h3>
+                        <div class="dna-visualization" id="dnaChart">
+                            <div class="dna-loading">
+                                <i class="fas fa-spinner fa-spin"></i>
+                                <span>正在生成人格DNA...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="personality-details">
+                    <div class="trait-cards">
+                        <div class="trait-card">
+                            <div class="trait-header">
+                                <i class="fas fa-users"></i>
+                                <h4>社交特征</h4>
+                            </div>
+                            <div class="trait-content">
+                                <p id="socialTraits">{{ personality_data.communication_style if personality_data else '正在分析中...' }}</p>
+                            </div>
+                        </div>
+
+                        <div class="trait-card">
+                            <div class="trait-header">
+                                <i class="fas fa-brain"></i>
+                                <h4>思维模式</h4>
+                            </div>
+                            <div class="trait-content">
+                                <p id="thinkingPatterns">{{ personality_data.thinking_patterns if personality_data else '正在分析中...' }}</p>
+                            </div>
+                        </div>
+
+                        <div class="trait-card">
+                            <div class="trait-header">
+                                <i class="fas fa-heart"></i>
+                                <h4>情感智商</h4>
+                            </div>
+                            <div class="trait-content">
+                                <p id="emotionalIntelligence">{{ personality_data.emotional_intelligence if personality_data else '正在分析中...' }}</p>
+                            </div>
+                        </div>
+
+                        <div class="trait-card">
+                            <div class="trait-header">
+                                <i class="fas fa-rocket"></i>
+                                <h4>成长建议</h4>
+                            </div>
+                            <div class="trait-content">
+                                <div id="growthSuggestions">
+                                    <div class="suggestion-item">
+                                        <i class="fas fa-check"></i>
+                                        <span>继续发挥您的创造性思维优势</span>
+                                    </div>
+                                    <div class="suggestion-item">
+                                        <i class="fas fa-check"></i>
+                                        <span>可以尝试更多社交活动</span>
+                                    </div>
+                                    <div class="suggestion-item">
+                                        <i class="fas fa-check"></i>
+                                        <span>保持开放的心态接受新事物</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 页面底部脚本加载 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.0/socket.io.js" defer></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+
+    <script>
+    // 等待所有资源加载完成后初始化
+    window.addEventListener('load', function() {
+        console.log('🚀 页面加载完成，开始初始化');
+
+        let socket;
+        let emotionChartInstance = null;
+        let chartJsLoaded = false;
+
+        // 强制加载 Chart.js
+        function loadChartJs() {
+            return new Promise((resolve, reject) => {
+                if (window.Chart) {
+                    console.log('✅ Chart.js 已存在');
+                    chartJsLoaded = true;
+                    resolve();
+                    return;
+                }
+
+                console.log('📥 开始加载 Chart.js');
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js';
+                script.onload = function() {
+                    console.log('✅ Chart.js 加载完成');
+                    chartJsLoaded = true;
+                    resolve();
+                };
+                script.onerror = function() {
+                    console.error('❌ Chart.js 加载失败');
+                    reject(new Error('Chart.js 加载失败'));
+                };
+                document.head.appendChild(script);
+            });
+        }
+
+        // 初始化 Socket.IO
+        function initializeSocket() {
+            if (typeof io === 'undefined') {
+                console.error('❌ Socket.IO 未加载');
+                setTimeout(initializeSocket, 1000);
+                return;
+            }
+
+            console.log('🔌 初始化 Socket.IO');
+            socket = io();
+
+            socket.on('connect', function() {
+                console.log('✅ Socket 连接成功:', socket.id);
+
+                // 连接成功后立即请求统计数据
+                setTimeout(() => {
+                    console.log('📊 请求情感统计数据');
+                    socket.emit('get_emotion_statistics');
+                }, 1000);
+            });
+
+            // 监听情感统计数据
+            socket.on('emotion_statistics', function(data) {
+                console.log('📊 收到情感统计数据:', data);
+
+                // 更新统计卡片
+                updateStatsCards(data);
+
+                // 等待 Chart.js 加载完成后创建图表
+                if (chartJsLoaded) {
+                    createEmotionChart(data);
+                } else {
+                    console.log('⏳ 等待 Chart.js 加载完成...');
+                    loadChartJs().then(() => {
+                        createEmotionChart(data);
+                    }).catch(err => {
+                        console.error('❌ Chart.js 加载失败:', err);
+                        showTextStats(data);
+                    });
+                }
+            });
+
+            socket.on('emotion_statistics_error', function(data) {
+                console.error('❌ 获取统计数据失败:', data);
+            });
+
+            // 其他 socket 事件处理...
+            setupOtherSocketEvents();
+        }
+
+        // 更新统计卡片
+        function updateStatsCards(data) {
+            const emotionCount = document.getElementById('emotionCount');
+            if (emotionCount) {
+                emotionCount.textContent = data.total_sessions || 0;
+                console.log('✅ 更新情感分析次数:', data.total_sessions);
+            }
+        }
+
+        // 创建情感统计图表
+        function createEmotionChart(stats) {
+            const chartCanvas = document.getElementById('emotionChart');
+            if (!chartCanvas) {
+                console.error('❌ 找不到图表画布');
+                return;
+            }
+
+            console.log('📊 开始创建情感统计图表');
+
+            const ctx = chartCanvas.getContext('2d');
+
+            // 情感映射
+            const emotionLabels = {
+                'happy': '快乐',
+                'sad': '悲伤',
+                'angry': '愤怒',
+                'fear': '恐惧',
+                'surprise': '惊讶',
+                'disgust': '厌恶',
+                'neutral': '中性'
+            };
+
+            const emotionColors = {
+                'happy': '#4CAF50',
+                'sad': '#2196F3',
+                'angry': '#F44336',
+                'fear': '#9C27B0',
+                'surprise': '#FF9800',
+                'disgust': '#607D8B',
+                'neutral': '#9E9E9E'
+            };
+
+            // 准备数据
+            const labels = [];
+            const data = [];
+            const backgroundColor = [];
+
+            console.log('📊 处理图表数据:', stats.percentages);
+
+            for (const [emotion, percentage] of Object.entries(stats.percentages || {})) {
+                if (percentage > 0) {
+                    labels.push(emotionLabels[emotion] || emotion);
+                    data.push(percentage);
+                    backgroundColor.push(emotionColors[emotion] || '#9E9E9E');
+                }
+            }
+
+            console.log('📊 图表数据准备完成:', { labels, data, backgroundColor });
+
+            // 销毁旧图表
+            if (emotionChartInstance) {
+                emotionChartInstance.destroy();
+                console.log('🗑️ 销毁旧图表');
+            }
+
+            try {
+                emotionChartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: data,
+                            backgroundColor: backgroundColor,
+                            borderWidth: 2,
+                            borderColor: '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 15,
+                                    usePointStyle: true,
+                                    font: { size: 12 }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return context.label + ': ' + context.parsed + '%';
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+
+                console.log('✅ 情感统计图表创建成功');
+
+            } catch (error) {
+                console.error('❌ 创建图表失败:', error);
+                showTextStats(stats);
+            }
+        }
+
+        // 显示文本版统计（备用方案）
+        function showTextStats(stats) {
+            const chartCanvas = document.getElementById('emotionChart');
+            if (!chartCanvas) return;
+
+            const emotionLabels = {
+                'happy': '快乐', 'sad': '悲伤', 'angry': '愤怒',
+                'fear': '恐惧', 'surprise': '惊讶', 'disgust': '厌恶', 'neutral': '中性'
+            };
+
+            const emotionColors = {
+                'happy': '#4CAF50', 'sad': '#2196F3', 'angry': '#F44336',
+                'fear': '#9C27B0', 'surprise': '#FF9800', 'disgust': '#607D8B', 'neutral': '#9E9E9E'
+            };
+
+            chartCanvas.parentElement.innerHTML = `
+                <div style="padding: 20px; text-align: center;">
+                    <h4>情感分布统计</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 15px 0;">
+                        ${Object.entries(stats.percentages || {}).map(([emotion, percentage]) => `
+                            <div style="padding: 10px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid ${emotionColors[emotion] || '#666'};">
+                                <strong style="color: ${emotionColors[emotion] || '#666'}">${emotionLabels[emotion] || emotion}</strong><br>
+                                <span style="font-size: 18px; font-weight: bold;">${percentage}%</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <p style="margin-top: 15px; color: #666; font-size: 14px;">
+                        总分析次数: ${stats.total_sessions || 0} | 平均置信度: ${stats.average_confidence || 0}%
+                    </p>
+                </div>
+            `;
+
+            console.log('✅ 显示文本版统计数据');
+        }
+
+        // 在 dashboard.html 的 <script> 标签内，用这段代码完整替换掉旧的 setupOtherSocketEvents 函数
+
+        function setupOtherSocketEvents() {
+            // 实时人格分析结果处理
+            socket.on('personality_update', function(data) {
+                // 在控制台打印，确认数据已收到
+                console.log('🧠 收到人格分析结果，准备更新UI:', data);
+
+                // --- 从这里开始是新增的修改 ---
+
+                // 1. 更新人格特征进度条
+                //    检查数据是否有效，并且包含我们需要的人格特征对象
+                if (data && data.personality_traits) {
+                    const traits = data.personality_traits;
+
+                    // 更新外向性
+                    const extroversionBar = document.getElementById('extroversionBar');
+                    const extroversionValue = document.getElementById('extroversionValue');
+                    if (extroversionBar && extroversionValue) {
+                        const percentage = Math.round(traits.extroversion * 100);
+                        extroversionBar.style.width = percentage + '%';
+                        extroversionValue.textContent = percentage + '%';
+                    }
+
+                    // 更新开放性
+                    const opennessBar = document.getElementById('opennessBar');
+                    const opennessValue = document.getElementById('opennessValue');
+                    if (opennessBar && opennessValue) {
+                        const percentage = Math.round(traits.openness * 100);
+                        opennessBar.style.width = percentage + '%';
+                        opennessValue.textContent = percentage + '%';
+                    }
+
+                    // 更新情感稳定性 (注意后端键名是 emotional_stability)
+                    const stabilityBar = document.getElementById('stabilityBar');
+                    const stabilityValue = document.getElementById('stabilityValue');
+                    if (stabilityBar && stabilityValue) {
+                        const percentage = Math.round(traits.emotional_stability * 100);
+                        stabilityBar.style.width = percentage + '%';
+                        stabilityValue.textContent = percentage + '%';
+                    }
+                }
+
+                // 2. 更新AI洞察文本
+                if (data && data.personality_insight) {
+                    const insightsContainer = document.getElementById('aiInsights');
+                    if (insightsContainer) {
+                        insightsContainer.innerHTML = `<div class="insight-item"><i class="fas fa-info-circle"></i><span>${data.personality_insight}</span></div>`;
+                    }
+                }
+
+                // 3. 更新实时情感状态
+                if (data && data.emotion && typeof data.confidence !== 'undefined') {
+                     const emotionLabel = document.getElementById('emotionLabel');
+                     const emotionMeterFill = document.getElementById('emotionMeterFill');
+                     if(emotionLabel && emotionMeterFill) {
+                        // 简单的情感中文映射
+                        const emotionMap = {
+                            'happy': '快乐', 'sad': '悲伤', 'angry': '愤怒', 'fear': '恐惧',
+                            'surprise': '惊讶', 'disgust': '厌恶', 'neutral': '中性'
+                        };
+                        emotionLabel.textContent = emotionMap[data.emotion] || data.emotion;
+                        emotionMeterFill.style.width = data.confidence + '%';
+                     }
+                }
+
+                // --- 新增修改结束 ---
+            });
+
+            // 监听分析错误
+            socket.on('analysis_error', function(error) {
+                console.error('分析时发生错误:', error);
+                // 可以在这里添加一些UI提示
+            });
+
+            // 更多事件处理...
+        }
+
+
+        // 开始初始化流程
+        Promise.all([
+            loadChartJs(),
+            new Promise(resolve => {
+                if (typeof io !== 'undefined') {
+                    resolve();
+                } else {
+                    const checkSocketIo = setInterval(() => {
+                        if (typeof io !== 'undefined') {
+                            clearInterval(checkSocketIo);
+                            resolve();
+                        }
+                    }, 100);
+                }
+            })
+        ]).then(() => {
+            console.log('🚀 所有依赖加载完成，初始化Socket');
+            initializeSocket();
+        }).catch(err => {
+            console.error('❌ 初始化失败:', err);
+        });
+
+        // 隐藏加载遮罩
+        setTimeout(() => {
+            const overlay = document.getElementById('loadingOverlay');
+            if (overlay) {
+                overlay.classList.add('hidden');
+            }
+        }, 2000);
+    });
+    </script>
+
+</body>
+</html>
